@@ -1,0 +1,4 @@
+{
+  "description": "Hands the plan limits to the Deskbar's script when they change",
+  "modules": ["./register.ts"]
+}

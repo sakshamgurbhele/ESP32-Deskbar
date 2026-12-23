@@ -1,0 +1,18 @@
+{
+  "location": { "name": "Dublin", "lat": 53.3498, "lon": -6.2603 },
+  "screens": ["home", "muse", "claude", "football", "music", "pet", "focus", "planes", "calendar"],
+  "football": { "team": "Barcelona", "league": "esp.1", "leagues": ["eng.1", "esp.1", "uefa.champions", "irl.1"] },
+  "planes": { "radius_nm": 15 },
+  "calendar": {
+    "ics_urls": ["https://calendar.google.com/calendar/ical/YOUR-ID/private-SECRET/basic.ics"],
+    "alert_minutes": 5
+  },
+  "speaker": {
+    "name": "Kitchen speaker",
+    "chimes": true,
+    "chimes_only_when_idle": true,
+    "chime_events": ["goal", "focus", "claude_needs_you", "meeting"]
+  },
+  "pet": { "kind": "cat", "name": "Mochi" },
+  "focus": { "work_min": 25, "break_min": 5 }
+}

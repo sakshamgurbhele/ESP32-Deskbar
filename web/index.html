@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deskbar">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<meta name="theme-color" content="#0b0b0c">
+<title>Deskbar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <div id="case">
+    <div id="bar" aria-live="polite">
+      <!-- status strip -->
+      <header id="strip">
+        <span id="strip-time">--:--</span>
+        <span id="strip-icons">
+          <i id="strip-claude" class="dot" title="Claude"></i>
+          <i id="strip-net" class="dot" title="Server"></i>
+        </span>
+      </header>
+
+      <section class="screen" data-screen="home">
+        <div class="clock"><div id="clock-h">--</div><div id="clock-m">--</div></div>
+        <div id="date" class="muted center"></div>
+        <div class="wx">
+          <canvas id="wx-icon" width="56" height="56"></canvas>
+          <div><div id="wx-temp" class="big">--°</div><div id="wx-label" class="muted small"></div></div>
+        </div>
+        <div id="wx-extra" class="muted small center"></div>
+        <div id="wx-days" class="wx-days"></div>
+        <div class="card" id="home-next"></div>
+        <div class="card" id="home-music"></div>
+        <div class="card row" id="home-claude"></div>
+      </section>
+
+      <section class="screen" data-screen="muse">
+        <div class="muse-face"><canvas id="muse-canvas" width="128" height="128"></canvas></div>
+        <div class="center title">Muse</div>
+        <div class="center muted small">Hold BOOT on the bar and talk. Muse runs on the bar itself; this is just a stand-in.</div>
+        <div class="muse-caption" id="muse-caption">"What's on my calendar after lunch?"</div>
+      </section>
+
+      <section class="screen" data-screen="claude">
+        <div class="center label">Claude</div>
+        <div id="claude-orb" class="orb"></div>
+        <div id="claude-state" class="center title">Idle</div>
+        <div id="claude-detail" class="center muted small"></div>
+        <div class="stats">
+          <div><b id="claude-sessions">0</b><span>sessions</span></div>
+          <div><b id="claude-done">0</b><span>done today</span></div>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="football">
+        <div class="center label" id="fb-league">Football</div>
+        <div id="fb-main"></div>
+        <div id="fb-list" class="list"></div>
+        <div id="fb-table" class="list"></div>
+      </section>
+
+      <section class="screen" data-screen="music">
+        <div class="center label" id="mu-speaker">Speaker</div>
+        <div class="art"><img id="mu-art" alt=""><div id="mu-art-empty">♪</div></div>
+        <div id="mu-title" class="center title clamp"></div>
+        <div id="mu-artist" class="center muted small clamp"></div>
+        <div class="progress"><div id="mu-progress"></div></div>
+        <div class="controls">
+          <button data-sp="prev" aria-label="Previous">⏮</button>
+          <button data-sp="toggle" id="mu-toggle" aria-label="Play or pause">⏯</button>
+          <button data-sp="next" aria-label="Next">⏭</button>
+        </div>
+        <div class="vol"><button data-sp="volume_down" aria-label="Volume down">−</button>
+          <div class="vol-track"><div id="mu-vol"></div></div>
+          <button data-sp="volume_up" aria-label="Volume up">+</button></div>
+        <canvas id="viz" width="172" height="120"></canvas>
+        <button id="viz-mic" class="link small">Use this computer's mic</button>
+      </section>
+
+      <section class="screen" data-screen="pet">
+        <div id="pet-name" class="center label">Pet</div>
+        <canvas id="pet-canvas" width="160" height="160" aria-label="Your pet"></canvas>
+        <div id="pet-mood" class="center title">Happy</div>
+        <div class="bars">
+          <label>Food<div class="bar-track"><div id="pet-food"></div></div></label>
+          <label>Joy<div class="bar-track"><div id="pet-joy"></div></div></label>
+          <label>Energy<div class="bar-track"><div id="pet-energy"></div></div></label>
+        </div>
+        <div class="btns">
+          <button data-pet="feed">Feed</button>
+          <button data-pet="pet">Pet</button>
+          <button data-pet="play">Play</button>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="focus">
+        <div class="center label" id="fo-phase">Focus</div>
+        <svg id="fo-ring" viewBox="0 0 160 160" width="160" height="160">
+          <circle cx="80" cy="80" r="70" class="ring-bg"/>
+          <circle cx="80" cy="80" r="70" class="ring-fg" id="fo-arc"/>
+          <text x="80" y="90" text-anchor="middle" id="fo-time">25:00</text>
+        </svg>
+        <div class="btns col">
+          <button id="fo-main" data-timer="toggle">Start</button>
+          <div class="btns"><button data-timer="skip">Skip</button><button data-timer="reset">Reset</button></div>
+        </div>
+        <div id="fo-flip" class="center muted small" hidden>or flip the bar face down</div>
+        <div id="fo-today" class="center muted small"></div>
+        <div id="fo-dots" class="center dots-row"></div>
+      </section>
+
+      <section class="screen" data-screen="planes">
+        <div class="center label">Overhead</div>
+        <div id="pl-main"></div>
+        <div id="pl-list" class="list"></div>
+        <div id="pl-count" class="center muted small"></div>
+      </section>
+
+      <section class="screen" data-screen="calendar">
+        <div class="center label" id="ca-day">Today</div>
+        <div id="ca-main"></div>
+        <div id="ca-list" class="list"></div>
+      </section>
+
+      <div id="facedown" hidden><div>Face down</div><div class="small" id="facedown-sub">Focusing</div></div>
+    <div id="alert" role="alert" hidden><div id="alert-title"></div><div id="alert-body"></div></div>
+      <nav id="dots" aria-label="Screens"></nav>
+    </div>
+  </div>
+  <p id="hint">Swipe, scroll or use ← → to change screens · <a href="#" id="kiosk-link">full screen layout</a> · <a href="#" id="flip-link">flip (f)</a> · <a href="#" id="land-link">on its side (r)</a> · <a href="settings.html">settings</a></p>
+</main>
+<script src="pet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

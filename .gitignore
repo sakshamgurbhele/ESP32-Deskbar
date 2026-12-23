@@ -1,0 +1,16 @@
+# private settings: calendar links, LAN token
+config.local.json
+# pet state, generated token
+data/
+__pycache__/
+*.pyc
+.DS_Store
+# made by the build
+firmware/build/
+firmware/build-host/
+firmware/build.log
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+# copies of older versions and Waveshare's own software
+firmware/backup/

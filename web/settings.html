@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Deskbar settings</title>
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<header>
+  <a href="/" class="back" aria-label="Back to the bar">← Bar</a>
+  <h1>Settings</h1>
+  <span id="status" role="status" aria-live="polite"></span>
+</header>
+
+<main>
+  <section id="sec-pair" class="pair" hidden aria-live="polite">
+    <h2>A bar wants to connect</h2>
+    <p class="help">Check that the code matches the one on the bar's screen, then allow it. The bar gets this Deskbar's token and starts showing your data.</p>
+    <ul id="pair-list" class="pair-list"></ul>
+  </section>
+
+  <section id="sec-bar">
+    <h2>Your bar</h2>
+    <div id="bar-list"></div>
+    <div id="fw-box" class="fw" hidden></div>
+  </section>
+
+  <section id="sec-football">
+    <h2>Football</h2>
+    <p class="help">The team the bar follows: live scores, goal alerts, next match and last result.</p>
+    <div id="team-current" class="current"></div>
+    <div class="search">
+      <input id="team-q" type="search" placeholder="Search a club or country, e.g. barca, man united, ireland" autocomplete="off" aria-label="Search for a team">
+      <ul id="team-results" class="results" role="listbox" aria-label="Teams"></ul>
+    </div>
+  </section>
+
+  <section id="sec-pet">
+    <h2>Pet</h2>
+    <div class="row">
+      <div id="pet-kinds" class="kinds" role="radiogroup" aria-label="Kind of pet"></div>
+    </div>
+    <label class="field">Name
+      <input id="pet-name" type="text" maxlength="16" autocomplete="off">
+    </label>
+  </section>
+
+  <section id="sec-location">
+    <h2>Location</h2>
+    <p class="help">Used for the weather and for planes overhead.</p>
+    <div id="loc-current" class="current"></div>
+    <div class="search">
+      <input id="loc-q" type="search" placeholder="Search a town or city" autocomplete="off" aria-label="Search for a place">
+      <ul id="loc-results" class="results" role="listbox" aria-label="Places"></ul>
+    </div>
+    <div class="row gap">
+      <label class="field small">Planes within
+        <select id="planes-radius">
+          <option value="5">5 nm</option><option value="10">10 nm</option><option value="15">15 nm</option>
+          <option value="25">25 nm</option><option value="40">40 nm</option>
+        </select>
+      </label>
+      <label class="check"><input id="weather-on" type="checkbox"> Weather</label>
+    </div>
+  </section>
+
+  <section id="sec-screens">
+    <h2>Screens</h2>
+    <p class="help">Tick the screens you want on the bar and put them in order.</p>
+    <ol id="screens" class="screens"></ol>
+  </section>
+
+  <section id="sec-calendar">
+    <h2>Calendar</h2>
+    <p class="help">In Google Calendar on a computer: Settings → your calendar → Integrate calendar → copy
+      <b>Secret address in iCal format</b>. It stays on this Mac and is never shown again.</p>
+    <ul id="cal-list" class="plain"></ul>
+    <form id="cal-add" class="row gap">
+      <input id="cal-url" type="password" placeholder="Paste the secret address" autocomplete="off" spellcheck="false" aria-label="Secret calendar address">
+      <button type="submit">Add</button>
+    </form>
+    <div class="row gap">
+      <label class="check"><input id="cal-holidays" type="checkbox"> Irish public holidays</label>
+      <label class="field small">Meeting alert
+        <select id="cal-alert">
+          <option value="0">Off</option><option value="2">2 min before</option><option value="5">5 min before</option>
+          <option value="10">10 min before</option><option value="15">15 min before</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section id="sec-speaker">
+    <h2>Speaker</h2>
+    <p class="help">The Google Home the Music screen controls and the chimes play on.</p>
+    <div id="spk-current" class="current"></div>
+    <div class="row gap">
+      <button id="spk-find" type="button">Find speakers</button>
+      <button id="spk-auto" type="button" class="quiet">Use the first one found</button>
+    </div>
+    <ul id="spk-list" class="plain"></ul>
+    <label class="check" style="margin-top:12px"><input id="spotify-on" type="checkbox"> Also show Spotify playing on this Mac</label>
+    <label class="check" style="margin-top:8px"><input id="mic-on" type="checkbox"> Visualiser follows the room with the bar's microphones</label>
+    <p class="help" style="margin:4px 0 0 23px">Only while the Music screen shows something playing. The sound becomes bar heights on the bar itself and is never stored or sent.</p>
+    <label class="check" style="margin-top:8px"><input id="chimes-on" type="checkbox"> Play chimes (never over music)</label>
+    <div id="chime-events" class="row gap wrap"></div>
+  </section>
+
+  <section id="sec-focus">
+    <h2>Focus timer</h2>
+    <div class="row gap">
+      <label class="field small">Focus
+        <select id="focus-work"></select>
+      </label>
+      <label class="field small">Break
+        <select id="focus-break"></select>
+      </label>
+    </div>
+    <label class="check" style="margin-top:12px"><input id="focus-flip" type="checkbox"> Lay the bar face down to start focusing (picking it up pauses)</label>
+  </section>
+</main>
+
+<script src="pet.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

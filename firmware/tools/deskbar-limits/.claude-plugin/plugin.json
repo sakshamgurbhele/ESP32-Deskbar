@@ -1,0 +1,6 @@
+{
+  "name": "deskbar-limits",
+  "version": "0.1.0",
+  "description": "Tells the Deskbar on your desk how much of your Claude plan is left",
+  "author": { "name": "Deskbar" }
+}
