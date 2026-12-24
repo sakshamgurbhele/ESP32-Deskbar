@@ -34,6 +34,7 @@ static void hours(double h) { s_end = shim_us + (int64_t)(h * 3600e6); if (!setj
 void shim_wait(unsigned ms) { shim_us += ms * 1000LL; if (shim_us >= s_end) longjmp(s_out, 1); }
 bool net_online(void) { return s_online; }
 bool settings_save(void) { s_saved++; return true; }
+void settings_touch(void) { s_saved++; }
 bool board_rtc_set(int64_t t) { s_rtc++; return t > 0; }
 int app_screen(void) { return s_scr; }
 void app_feeds(const model_t *m) { s_seen = *m; }
@@ -113,6 +114,7 @@ int fetch_https(const char *u, char *o, int n, int *len) {
 }
 
 int main(int argc, char **argv) {
+    prefs_reset();
     shim_verbose = argc > 1;
     strcpy(g_set.ics, "https://example.com/private.ics");
     sched_start();
@@ -193,6 +195,16 @@ int main(int argc, char **argv) {
     strcpy(g_set.town, "Nowhere Town"), g_set.place_ok = false, J[J_PLACE].due = 0, J[J_PLACE].fails = 0;
     hours(.01);
     CHECK(strstr(s_seen.place_note, "Couldn't find that town"));
+    // a zone that isn't in the list: the weather service says how far from UTC it is
+    strcpy(g_set.tz, "America/Vancouver"), s_east = -7 * 3600;
+    CHECK(tz_offset(now_s(), zone()) == -7 * 3600);
+    s_east = 5 * 3600 + 2700;
+    CHECK(tz_offset(now_s(), zone()) == 5 * 3600 + 2700);
+    s_east = -(3 * 3600 + 1800);
+    CHECK(tz_offset(now_s(), zone()) == -(3 * 3600 + 1800));
+    int era = s_era;
+    sched_prefs();
+    CHECK(s_era == era + 1);                     // what's on its way was asked for the old radius
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

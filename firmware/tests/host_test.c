@@ -13,6 +13,7 @@
 #include "rules.h"
 #include "feeds.h"
 #include "focus.h"
+#include "prefs.h"
 #include "gfx.h"
 #include "model.h"
 #include "screens.h"
@@ -366,11 +367,20 @@ static void test_touch(void) {
 #define HOLD(x, y) do { for (int k = 0; k < 30; k++) scr_touch(true, x + k % 3, y), scr_frame(&E, .04f), E.ms += 40; } while (0)
     HOLD(100, 100); frames(12);              // letting go doesn't press anything
     CHECK(s_todo == DO_NOTHING && scr_now() == S_HOME);
-    tap_at(320, 100); CHECK(s_todo == DO_TURN); s_todo = 0, frames(3);
-    tap_at(320, 100); CHECK(s_todo == DO_TURN); s_todo = 0;   // still open: turn it back
+    tap_at(400, 100); CHECK(s_todo == DO_TURN); s_todo = 0, frames(3);
+    tap_at(400, 100); CHECK(s_todo == DO_TURN); s_todo = 0;   // still open: turn it back
     tap_at(540, 100), frames(12); CHECK(s_todo == DO_NOTHING);  // Close
     tap_at(100, 100), frames(5); CHECK(s_todo == DO_NOTHING);   // closed: just the cat
-    HOLD(300, 80); frames(3), tap_at(100, 100); CHECK(s_todo == DO_SETUP); s_todo = 0, frames(12);
+    HOLD(300, 80); frames(3), tap_at(240, 100); CHECK(s_todo == DO_SETUP); s_todo = 0, frames(12);
+    HOLD(300, 80); frames(3), tap_at(100, 100); CHECK(s_todo == DO_PAIR); s_todo = 0, frames(12);
+    // the code for the control centre: a tap takes it away and does nothing else, and it runs out
+    scr_pair("http://192.168.1.23/#482193", "482193"), frames(10); CHECK(scr_pairing());
+    swipe(500, 200), frames(3); CHECK(!scr_pairing() && scr_now() == S_HOME);
+    scr_pair("http://192.168.1.23/#482193", "482193"), frames(2900); CHECK(scr_pairing());
+    frames(120); CHECK(!scr_pairing() && scr_now() == S_HOME);
+    scr_sleep(true), frames(90); CHECK(scr_asleep());                         // it wakes up to show the code, and one tap is enough
+    scr_pair("http://192.168.1.23/#482193", "482193"), frames(10); CHECK(scr_pairing() && !scr_asleep() && scr_now() == S_HOME);
+    tap_at(400, 60), frames(3); CHECK(!scr_pairing() && !scr_asleep());
     HOLD(300, 80); frames(400), tap_at(100, 100); CHECK(s_todo == DO_NOTHING);  // closes itself
     swipe(500, 200); CHECK(scr_now() == S_CALENDAR && s_todo == DO_NOTHING);
     m.speaker = true, scr_model(&m), scr_go(S_MUSIC), frames(5);
@@ -432,7 +442,9 @@ static void test_rules(void) {
     R.playing = false, pass(10), R.playing = true, pass(5); CHECK(s_page == S_PLANES);   // only paused for a moment
     R.playing = false, pass(60); CHECK(s_page == S_PLANES);
     R.playing = true, pass(1); CHECK(s_page == S_MUSIC);          // started again
-    R.playing = false, pass(4000); CHECK(s_page == S_MUSIC);      // stays when it ends
+    R.playing = false, pass(1190); CHECK(s_page == S_MUSIC);      // stays when it ends,
+    pass(15); CHECK(s_page == S_HOME);                            // and is Home after 20 minutes of nothing
+    R.playing = true, pass(1); CHECK(s_page == S_MUSIC);          // from there songs move it again
     pick(S_WEATHER), R.finger = true, R.playing = true, R.song = 9, pass(5); CHECK(s_page == S_WEATHER);
     R.finger = false, pass(1); CHECK(s_page == S_MUSIC);          // not under your finger, but right after
     // an event: ten seconds, then Home
@@ -447,6 +459,15 @@ static void test_rules(void) {
     pick(S_WEATHER), R.event = 999, pass(1), R.song = 7, pass(3); CHECK(s_page == S_CALENDAR);
     pass(8); CHECK(s_page == S_MUSIC);                            // the song that began meanwhile
     R.event = 1000, pass(2), pick(S_FOCUS), pass(30); CHECK(s_page == S_FOCUS);   // you swiped away: no going back
+    // a setting changed during a short look doesn't end it, unless it hid the page
+    begin(12), pick(S_FOCUS), R.timer = true, R.event = 1100, pass(2); CHECK(s_page == S_CALENDAR);
+    rules_prefs(), pass(10); CHECK(s_page == S_FOCUS);
+    R.event = 1200, pass(2), prefs_set("pages", "home,calendar,music"), rules_prefs(), pass(10); CHECK(s_page == S_HOME);
+    prefs_reset(), R.timer = false;
+    prefs_set("focus_a", "10"), prefs_set("focus_b", "20"), prefs_set("focus_c", "40"), focus_stop(), focus_prefs();
+    CHECK(focus_get(0).minutes == 20);
+    focus_minutes(40), focus_prefs(); CHECK(focus_get(0).minutes == 40);
+    prefs_reset(), focus_minutes(25);
     // a match
     begin(20), pick(S_HOME), R.match_on = true, R.kickoff = 50, pass(1); CHECK(s_page == S_FOOTBALL && s_woke);
     pick(S_WEATHER), pass(3000); CHECK(s_page == S_WEATHER);      // once
@@ -455,8 +476,22 @@ static void test_rules(void) {
     R.match_on = false, R.kickoff = 0, pass(100); CHECK(s_page == S_FOOTBALL);
     // Claude
 #define USE() (R.claude = R.claude_asked = R.ms, R.claude_here = true)
+    begin(12), USE(), R.claude_busy = true, pass(1), R.playing = true, R.song = 71, pass(1); CHECK(s_page == S_MUSIC);
+    USE(), pass(1), pick(S_PLANES), pass(5); CHECK(s_page == S_PLANES);   // you swiped after sending it: that counts
+    USE(), pass(1); CHECK(s_page == S_CLAUDE);                            // the next message does its thing
     begin(12), pick(S_PLANES), USE(), pass(1); CHECK(s_page == S_CLAUDE && s_woke);
-    pick(S_WEATHER), R.claude_busy = true, pass(900); CHECK(s_page == S_WEATHER);   // only when you start
+    pick(S_WEATHER), R.claude_busy = true, pass(900); CHECK(s_page == S_WEATHER);   // stays while it works
+    for (int p = 0; p < S_COUNT; p++) {  // but every message you send brings Claude up, whatever page you had picked
+        pick(p), pass(3), R.claude_asked = R.ms, pass(1); CHECK(s_page == S_CLAUDE);
+        pick(p), pass(600); CHECK(s_page == p);                   // once: swipe away and it stays
+    }
+    R.event = 60, pass(2), R.claude_asked = R.ms, pass(7); CHECK(s_page == S_CALENDAR);   // asked during a short look: afterwards
+    pass(3); CHECK(s_page == S_CLAUDE);
+    pick(S_PLANES), R.event = 61, R.claude_asked = R.ms, pass(5); CHECK(s_page == S_CALENDAR);   // at the same moment
+    pass(7); CHECK(s_page == S_CLAUDE);
+    pick(S_WEATHER), R.finger = true, R.claude_asked = R.ms, pass(5); CHECK(s_page == S_WEATHER);
+    R.finger = false, pass(1); CHECK(s_page == S_CLAUDE);
+    pick(S_WEATHER);
     R.playing = true, R.song = 1, pass(SONG); CHECK(s_page == S_MUSIC);        // a song while it works: ten seconds,
     pass(1); CHECK(s_page == S_CLAUDE); pass(60); CHECK(s_page == S_CLAUDE); // then Claude, though Weather was picked
     R.song = 11, pass(1), R.song = 12, pass(SONG); CHECK(s_page == S_MUSIC);   // title first, then the artist: one song
@@ -495,6 +530,18 @@ static void test_rules(void) {
     USE(), pass(1); CHECK(s_page == S_CLAUDE);                    // next time
     begin(12), pick(S_HOME), USE(), pass(1); CHECK(s_page == S_CLAUDE);
     begin(12), pick(S_FOCUS), R.timer = R.claude_busy = true, USE(), R.playing = true, R.song = 3, pass(60); CHECK(s_page == S_FOCUS);  // you're concentrating
+    R.claude_asked = R.ms, pass(60); CHECK(s_page == S_FOCUS);
+    R.timer = false, pass(5); CHECK(s_page == S_FOCUS);           // and it doesn't jump when the timer ends
+    // nothing going on for 20 minutes: Home, but never from a page you picked
+    for (int p = 0; p < S_COUNT; p++) { begin(12), pick(p), pass(9000); CHECK(s_page == p); }
+    begin(12), pick(S_WEATHER), USE(), R.claude_busy = true, pass(3000); CHECK(s_page == S_CLAUDE);   // it works for long
+    R.claude_busy = false, pass(1190); CHECK(s_page == S_CLAUDE);
+    pass(15); CHECK(s_page == S_HOME && !rules_asleep());
+    R.claude_asked = R.ms, pass(600), R.touched = R.ms, pass(1190); CHECK(s_page == S_CLAUDE);        // a touch counts
+    pass(15); CHECK(s_page == S_HOME);
+    R.claude_asked = R.ms, pass(5), pick(S_CLAUDE), pass(9000); CHECK(s_page == S_CLAUDE);            // picked
+    begin(12), R.match_on = true, R.kickoff = 50, pass(7000); CHECK(s_page == S_FOOTBALL);
+    R.match_on = false, pass(1190); CHECK(s_page == S_FOOTBALL); pass(15); CHECK(s_page == S_HOME);
     // night
     begin(22), pick(S_WEATHER), pass(3000); CHECK(!rules_asleep());
     R.hour = 23, pass(2); CHECK(rules_asleep());
@@ -701,6 +748,81 @@ static void test_pages(void) {
     E.utc = day, rules_reset();
 }
 
+// -- what you set in the control centre ---------------------------------------------------
+static void test_prefs(void) {
+    char a[PREFS_MAX], b[PREFS_MAX];
+    prefs_reset();
+    CHECK(prefs_text(a, sizeof(a)) == 0 && !a[0]);                // nothing changed: nothing to keep
+    prefs_t usual = g_prefs;
+    CHECK(prefs_set("pet", "2") && prefs_set("sleep_from", "1320") && prefs_set("name", "Mr. Fox") && prefs_set("pages", "home,music,focus"));
+    CHECK(!prefs_set("pet", "4") && !prefs_set("pet", "") && !prefs_set("pet", "1x") && !prefs_set("pets", "1") && !prefs_set("name", "a\"b") && !prefs_set("name", "much too long a name"));
+    CHECK(!prefs_set("pages", "") && !prefs_set("pages", "music") && !prefs_set("pages", "home,music,music") && !prefs_set("pages", "home,") && !prefs_set("pages", "home,musi"));
+    prefs_t mine = g_prefs;
+    int n = prefs_text(a, sizeof(a));
+    CHECK(n == (int)strlen(a) && n < 90);
+    prefs_reset(); CHECK(!memcmp(&g_prefs, &usual, sizeof(usual)));
+    prefs_read(a); CHECK(!memcmp(&g_prefs, &mine, sizeof(mine)));  // what's kept comes back the same
+    prefs_text(b, sizeof(b)); CHECK(!strcmp(a, b));
+    prefs_read("nonsense\n=\npet=99\nfuture=3\ncoat=1\n"); CHECK(g_prefs.pet == 2 && g_prefs.coat == 1);   // from a newer or broken one: takes what it understands
+    CHECK(prefs_json(b, sizeof(b)) < (int)sizeof(b) && strstr(b, "\"pages\":\"home,music,focus\"") && b[strlen(b) - 1] == '}');
+    for (int cut = 0; cut < 40; cut++) prefs_json(b, cut), prefs_text(b, cut);   // too small a place: cut, not written over (the sanitizer looks)
+
+    prefs_reset();
+    CHECK(prefs_night(23, 0) && prefs_night(6, 59) && prefs_night(0, 0) && !prefs_night(7, 0) && !prefs_night(22, 59) && !prefs_night(-1, 0));
+    g_prefs.sleep_from = 13 * 60, g_prefs.sleep_to = 14 * 60 + 30;  // a nap in the afternoon
+    CHECK(prefs_night(13, 0) && prefs_night(14, 29) && !prefs_night(14, 30) && !prefs_night(23, 0));
+    g_prefs.sleep_to = g_prefs.sleep_from; CHECK(!prefs_night(13, 0));
+
+    // your own order: swiping follows it, and what you left out isn't there
+    static model_t m;
+    prefs_reset(), memset(&m, 0, sizeof(m)), scr_model(&m), scr_go(S_WEATHER), frames(3);
+    prefs_set("pages", "home,music,focus,claude"), scr_prefs(), frames(3); CHECK(scr_now() == S_HOME);   // the page it was on went away
+    static const screen_t MINE[] = {S_MUSIC, S_FOCUS, S_CLAUDE, S_HOME};
+    for (int i = 0; i < 4; i++) { swipe(500, 200); CHECK(scr_now() == MINE[i] && !scr_busy()); }
+    for (int i = 2; i >= 0; i--) { swipe(200, 500); CHECK(scr_now() == MINE[i]); }
+    scr_go(S_PLANES), frames(2); CHECK(scr_now() == S_HOME);
+    scr_show(S_FOCUS), look(1); CHECK(scr_now() == S_FOCUS && scr_busy()); look(40); CHECK(!scr_busy());
+    prefs_set("pages", "home"), scr_prefs(), frames(2), swipe(500, 200); CHECK(scr_now() == S_HOME && !scr_busy());   // alone there's nowhere to go
+
+    // a hidden page never opens by itself, and neither does one you switched off
+    int64_t day = E.utc;
+    E.utc = day - day % 86400 + 10 * 3600;
+    prefs_set("pages", "home,calendar,claude,music"), g_prefs.auto_song = 0, scr_prefs(), rules_reset(), claude_reset(), look(3);
+    m.speaker = true, strcpy(m.music_state, "PLAYING"), strcpy(m.music_title, "One"), scr_model(&m), look(5); CHECK(scr_now() == S_HOME);
+    g_prefs.auto_song = 1, scr_prefs(), strcpy(m.music_title, "Two"), scr_model(&m), look(5); CHECK(scr_now() == S_MUSIC);
+    prefs_set("pages", "home,calendar"), scr_prefs(), look(3); CHECK(scr_now() == S_HOME);
+    strcpy(m.music_title, "Three"), scr_model(&m), look(5); CHECK(scr_now() == S_HOME);
+    told(0x100, 'P', "site", 5, E.ms, 1), look(5); CHECK(scr_now() == S_HOME);
+    g_prefs.auto_event = 0, scr_prefs(), scr_event(E.utc + 600), look(5); CHECK(scr_now() == S_HOME);
+    g_prefs.auto_event = 1, g_prefs.visit_s = 5, scr_prefs(), scr_event(E.utc + 660), look(3); CHECK(scr_now() == S_CALENDAR);
+    look(140); CHECK(scr_now() == S_HOME);                         // back after five seconds, as set
+    claude_reset(), m.speaker = false, scr_model(&m), scr_event(0);
+
+    // sleep: never, now, and at your own hours
+    prefs_reset(), g_prefs.sleep = 0, scr_prefs(), rules_reset(), E.utc += 14 * 3600, E.ms += 200000, look(100); CHECK(!scr_asleep());
+    E.utc -= 14 * 3600, scr_sleep(true), look(30); CHECK(scr_asleep());   // in the middle of the day, because you said so
+    E.ms += 3600000, look(100); CHECK(scr_asleep());
+    scr_sleep(false), look(5); CHECK(!scr_asleep() && scr_now() == S_HOME);
+    scr_sleep(true), look(3), scr_touch(true, 300, 80), look(3); CHECK(!scr_asleep());
+    prefs_reset(), g_prefs.sleep_from = 9 * 60 + 30, g_prefs.sleep_to = 11 * 60, g_prefs.sleep_after = 15, scr_prefs(), look(2), E.ms += 16000, look(3); CHECK(scr_asleep());
+    E.utc += 3600, look(5); CHECK(!scr_asleep());
+    scr_sleep(true), look(3), E.utc += 23 * 3600, look(5); CHECK(scr_asleep()); E.utc += 3600, look(5); CHECK(!scr_asleep());   // sent to bed by day: wakes with the next morning
+
+    // every pet, coat, scenery and music picture draws, and the pet stays on its screen
+    for (int pet = 0; pet < 4; pet++)
+        for (int coat = 0; coat < 6; coat++) {                      // more coats than some have
+            g_prefs.pet = pet, g_prefs.coat = coat, g_prefs.scene = pet, g_prefs.visual = coat % 3, prefs_set("name", "WWWWWWWWWWWW"), scr_prefs(), scr_pet("love"), look(20);
+            CHECK(cat_act() == CAT_LOVE && cat_x() > 0 && cat_x() < GW);
+            for (int i = 0; i < 60; i++) E.slope = sinf(i * .3f), look(4);
+            E.slope = 0, look(60), scr_go(S_MUSIC), E.mic = true, look(4), scr_go(S_HOME);
+        }
+    CHECK(cat_coats(0) == 6 && cat_coats(3) == 4);
+    static const char *const ACT[] = {"love", "nap", "play", "wash", "stretch", "run", "sit"};
+    for (int i = 0; i < 7; i++) { CHECK(scr_pet(ACT[i])); look(3); }
+    CHECK(!scr_pet("bark") && !scr_pet(""));
+    E.mic = false, E.utc = day, prefs_reset(), scr_prefs(), rules_reset(), scr_go(S_HOME), look(3);
+}
+
 // -- holding it in your hands ------------------------------------------------------------
 static int64_t s_tms;
 static uint32_t s_trng = 7;
@@ -877,6 +999,7 @@ static void test_tilt(void) {
 }
 
 int main(int argc, char **argv) {
+    prefs_reset();
     CHECK(g_init(file("main/fonts/Montserrat-Medium.ttf"), file("main/fonts/Montserrat-Bold.ttf")));
     test_text();
     test_iso();
@@ -890,6 +1013,7 @@ int main(int argc, char **argv) {
     test_claude(argc > 1 ? argv[1] : "build-host/pics");
     test_line();
     test_pages();
+    test_prefs();
     test_tilt();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

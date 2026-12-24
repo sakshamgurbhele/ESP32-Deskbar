@@ -7,14 +7,21 @@
 
 #define GW 640
 #define GH 172
+// The browser draws the same screens sharper: with GS 2 the picture has 1280 x 344 pixels.
+// Everything below still counts in the bar's 640 x 172, except where it says pixels.
+#ifndef GS
+#define GS 1
+#endif
+#define PW (GW * GS)
+#define PH (GH * GS)
 
 typedef enum { F_MED, F_BOLD } font_t;
 typedef enum { A_LEFT, A_MID, A_RIGHT } align_t;
 
-extern uint32_t *g_px;        // GW x GH, 0x00RRGGBB
+extern uint32_t *g_px;        // PW x PH pixels, 0x00RRGGBB
 bool g_init(const uint8_t *medium_ttf, const uint8_t *bold_ttf);
 void g_origin(float x, float y);                 // added to everything drawn after it (sliding screens)
-void g_clip(int x0, int y0, int x1, int y1);     // in screen pixels; g_clip(0,0,GW,GH) for all
+void g_clip(int x0, int y0, int x1, int y1);     // in pixels; g_clip(0, 0, PW, PH) for all
 void g_fade(float a);                            // multiplies the opacity of everything drawn after it
 
 uint32_t g_mix(uint32_t a, uint32_t b, float t);
@@ -30,7 +37,9 @@ void g_cloud(float x, float y, float s, uint32_t c, float a);          // one ev
 void g_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c, float a);
 void g_arc(float x, float y, float r, float width, float from, float to, uint32_t c, float a);  // turns, 0 = top, clockwise, round ends
 
-void g_image(const uint32_t *px, int n, float x, float y, float a);     // n x n from picture.c, whole pixels only
+void g_land(float (*top)(float x, int k), int k, uint32_t c);          // everything below a line, over the whole width
+
+void g_image(const uint32_t *px, int n, float x, float y, float a);     // n x n pixels from picture.c, whole pixels only
 
 bool g_has(font_t f, uint32_t letter);  // the font can draw it
 float g_text_w(font_t f, float size, const char *s);

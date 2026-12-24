@@ -194,7 +194,9 @@ def usb(line, answer):
     """One command to the bar over the cable, with ESP-IDF's Python (it has pyserial)."""
     import glob
     pys = sorted(glob.glob(os.path.expanduser("~/.espressif/python_env/*/bin/python")))
-    if not pys or not glob.glob("/dev/cu.usbmodem*"):
+    if not pys:
+        sys.exit("This needs a Mac with ESP-IDF installed, see firmware/README.md.")
+    if not glob.glob("/dev/cu.usbmodem*"):
         sys.exit("Plug the bar into this Mac with its USB cable first, then run this again.")
     code = ("import sys,glob,time,serial\n"
             "line,want=sys.stdin.read().split('\\n')\n"

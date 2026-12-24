@@ -77,6 +77,9 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data) {
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = data;
         ESP_LOGI(TAG, "on Wi-Fi as " IPSTR, IP2STR(&e->ip_info.ip));
+        // A Mac asks deskbar.local for both kinds of address and waits 5 s for the second one,
+        // so have one: it only works within your own Wi-Fi
+        esp_netif_create_ip6_linklocal(e->esp_netif);
         s_retries = 0;
         s_problem = "";
         s_status = NET_ONLINE;
@@ -350,7 +353,7 @@ static void start_station(void) {
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &w));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    if (mdns_init() == ESP_OK) mdns_hostname_set("deskbar");  // only used to find the Google Home
+    if (mdns_init() == ESP_OK) mdns_hostname_set("deskbar");  // finds the Google Home, and lets you open http://deskbar.local
     s_status = NET_JOINING;
     xTaskCreate(net_task, "net", 4096, NULL, 4, NULL);
 }

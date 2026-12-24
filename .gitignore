@@ -9,6 +9,7 @@ __pycache__/
 firmware/build/
 firmware/build-host/
 firmware/build.log
+firmware/web/out/
 firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old

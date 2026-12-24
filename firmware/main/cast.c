@@ -46,9 +46,15 @@ static const char *str(const cJSON *o, const char *k) {
     return cJSON_IsString(v) && v->valuestring ? v->valuestring : "";
 }
 
+// As much of a speaker's name as there's room for, without cutting a letter in half.
+static void short_name(const char *from, char to[40]) {
+    size_t n = strlen(from);
+    if (n > 39) for (n = 39; n && (from[n] & 0xC0) == 0x80;) n--;
+    memcpy(to, from, n), to[n] = 0;
+}
 static bool find(void) {
     mdns_result_t *res = NULL;
-    if (mdns_query_ptr("_googlecast", "_tcp", 3000, 12, &res) != ESP_OK || !res) return false;
+    if (mdns_query_ptr("_googlecast", "_tcp", 3000, 24, &res) != ESP_OK || !res) return false;
     bool found = false;
     for (int pass = 0; pass < 2 && !found; pass++)  // speakers first, then anything (TVs)
         for (mdns_result_t *r = res; r && !found; r = r->next) {
@@ -59,7 +65,9 @@ static bool find(void) {
                 if (!strcmp(r->txt[i].key, "md")) md = r->txt[i].value;
             }
             bool speaker = strstr(md, "Home") || strstr(md, "Nest") || strstr(md, "Speaker") || strstr(md, "Audio");
-            if (g_set.speaker[0] ? strcasecmp(fn, g_set.speaker) != 0 : !pass && !speaker) continue;
+            char its[40];
+            short_name(fn, its);
+            if (g_set.speaker[0] ? strcasecmp(its, g_set.speaker) != 0 : !pass && !speaker) continue;
             for (mdns_ip_addr_t *a = r->addr; a && !found; a = a->next)
                 if (a->addr.type == ESP_IPADDR_TYPE_V4) {
                     snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&a->addr.u_addr.ip4));
@@ -115,6 +123,28 @@ static bool get_varint(const uint8_t **p, const uint8_t *end, uint32_t *v) {
         if (!(b & 128)) return true;
     }
     return false;
+}
+
+int cast_look(char name[][40], int max) {
+    mdns_result_t *res = NULL;
+    int n = 0;
+    if (!net_online() || mdns_query_ptr("_googlecast", "_tcp", 3000, 24, &res) != ESP_OK) return 0;
+    for (mdns_result_t *r = res; r && n < max; r = r->next)
+        for (size_t i = 0; i < r->txt_count; i++)
+            if (r->txt[i].key && r->txt[i].value && !strcmp(r->txt[i].key, "fn")) {
+                bool twice = false;
+                short_name(r->txt[i].value, name[n]);
+                for (int k = 0; k < n; k++) twice |= !strcmp(name[k], name[n]);
+                if (!twice) n++;
+                break;
+            }
+    mdns_query_results_free(res);
+    return n;
+}
+static volatile bool s_again;             // you picked another speaker
+void cast_prefer(const char *name) {
+    snprintf(g_set.speaker, sizeof(g_set.speaker), "%s", name);
+    s_again = true;
 }
 
 static void nothing(void) {
@@ -288,7 +318,7 @@ static void session(void) {
     P->speaker = true;
     ESP_LOGI(TAG, "connected to the speaker");
     xQueueReset(s_cmds);
-    for (int64_t ping = ms(); net_online();) {
+    for (int64_t ping = ms(); net_online() && !s_again;) {
         if (!pump()) break;
         cmd_t c, next;
         bool ok = true;
@@ -314,13 +344,14 @@ static void task(void *arg) {
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
+        if (s_again) s_again = false, s_ip[0] = 0;
         if (s_ip[0] || find()) {
             int64_t t = ms();
             session();
             if (ms() - t > 30000) fails = 0;
             else if (++fails >= 3) s_ip[0] = 0, fails = 0;  // it may have a new address: look again
         }
-        vTaskDelay(pdMS_TO_TICKS(s_ip[0] ? 3000 : 30000));
+        for (int i = s_ip[0] ? 3 : 30; i > 0 && !s_again; i--) vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 

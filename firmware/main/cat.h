@@ -1,4 +1,4 @@
-// The cat that lives on the bar. It decides for itself what to do: wander, sit,
+// The cat that lives on the bar, or the dog, fox or rabbit you picked instead. It decides for itself what to do: wander, sit,
 // wash, nap, chase a butterfly. No feeding, no buttons: touch it or call it over.
 #pragma once
 #include <stdbool.h>
@@ -17,5 +17,6 @@ void cat_step(float dt);
 void cat_draw(float ground_y, float size, float light);  // light 0..1: darker at night
 void cat_draw_at(float x, float ground_y, float size, cat_act_t act, float t, bool left, float light);  // a still one, same look
 void cat_draw_asleep(float x, float ground_y, float size, float up, float t, float light);  // up 0..1: lifts its head
+int cat_coats(int pet);                          // how many coats there are for it (prefs.h: pet, coat)
 float cat_x(void);
 cat_act_t cat_act(void);

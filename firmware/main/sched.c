@@ -20,6 +20,7 @@
 #include "ical.h"
 #include "net.h"
 #include "picture.h"
+#include "prefs.h"
 #include "screens.h"
 #include "settings.h"
 #include "tz.h"
@@ -27,7 +28,7 @@
 static const char *TAG = "sched";
 #define BUF (2048 * 1024)  // the biggest thing fetched is a calendar
 #define ESPN "https://site.api.espn.com/apis/site/v2/sports/soccer/"
-#define HOLIDAYS "https://calendar.google.com/calendar/ical/en.irish%23holiday%40group.v.calendar.google.com/public/basic.ics"
+#define HOLIDAYS "https://calendar.google.com/calendar/ical/en.%s%%23holiday%%40group.v.calendar.google.com/public/basic.ics"
 
 enum { J_PLACE, J_TEAM, J_WEATHER, J_FIXTURES, J_RESULTS, J_BOARD, J_TABLE, J_HOLIDAYS, J_CALENDAR, J_PLANES, J_N };
 static const char *const NAME[J_N] = {"place", "team", "weather", "fixtures", "results", "board", "table", "holidays", "calendar", "planes"};
@@ -42,17 +43,38 @@ static feed_route_t s_route;
 static double s_plat = NAN, s_plon = NAN;
 static bool s_backup_planes, s_feeding;
 static int64_t s_told;                // start of the event we last reminded you about
+static int s_era;                     // goes up when you change what is asked for: what's still coming in is for the old one
+#define NOWHERE 999999
+static int s_east = NOWHERE;          // seconds east of UTC where the weather is from
 
 static int64_t up(void) { return esp_timer_get_time() / 1000000; }
 static int64_t utc(void) { return time(NULL); }
 static bool clock_ok(void) { return utc() > 1700000000; }
 static const char *zone(void) {
+    static char own[24];
     const char *z = tz_posix(g_set.tz);
-    return z ? z : tz_posix("Europe/Dublin");
+    if (z || s_east == NOWHERE) return z ? z : "UTC0";
+    int a = abs(s_east) / 60;            // not in the list: as far from UTC as the weather service says it is today
+    snprintf(own, sizeof(own), "LOC%s%d:%02d", s_east > 0 ? "-" : "", a / 60, a % 60);
+    return own;
 }
 static int64_t midnight(void) {
     int64_t wall = utc() + W.tz_offset;
     return tz_to_utc(wall - wall % 86400, zone());
+}
+
+// Google's public holiday calendar for where you are; NULL when there's none we know.
+static const char *holidays(void) {
+    static const struct { const char *zone, *country; } H[] = {
+        {"Europe/Dublin", "irish"}, {"Europe/London", "uk"}, {"Europe/Belfast", "uk"}, {"Europe/Paris", "french"}, {"Europe/Berlin", "german"},
+        {"Europe/Madrid", "spain"}, {"Europe/Rome", "italian"}, {"Europe/Amsterdam", "dutch"}, {"Europe/Lisbon", "portuguese"}, {"Europe/Warsaw", "polish"},
+        {"Asia/Kolkata", "indian"}, {"Asia/Calcutta", "indian"}, {"Asia/Tokyo", "japanese"}, {"Asia/Singapore", "singapore"},
+        {"Australia/Sydney", "australian"}, {"Australia/Melbourne", "australian"}, {"Pacific/Auckland", "new_zealand"}, {"America/Sao_Paulo", "brazilian"},
+        {"America/Toronto", "canadian"}, {"America/New_York", "usa"}, {"America/Chicago", "usa"}, {"America/Denver", "usa"}, {"America/Phoenix", "usa"}, {"America/Los_Angeles", "usa"},
+    };
+    for (size_t i = 0; i < sizeof(H) / sizeof(H[0]); i++)
+        if (!strcmp(H[i].zone, g_set.tz)) return H[i].country;
+    return NULL;
 }
 
 static volatile bool s_time_came;
@@ -104,10 +126,10 @@ static bool address(int j, char *u, size_t n) {
         case J_RESULTS: return snprintf(u, n, ESPN "all/teams/%s/schedule", g_set.team_id), g_set.team_id[0];
         case J_BOARD: return snprintf(u, n, ESPN "%s/scoreboard", s_league[0] ? s_league : g_set.team_league), g_set.team_id[0] && (s_league[0] || g_set.team_league[0]);
         case J_TABLE: return snprintf(u, n, "https://site.api.espn.com/apis/v2/sports/soccer/%s/standings", g_set.team_league), g_set.team_league[0];
-        case J_HOLIDAYS: return snprintf(u, n, "%s", HOLIDAYS), clock_ok() && !strcmp(g_set.tz, "Europe/Dublin");
+        case J_HOLIDAYS: return g_prefs.holidays && clock_ok() && holidays() && snprintf(u, n, HOLIDAYS, holidays()) > 0;
         case J_CALENDAR: return snprintf(u, n, "%s", g_set.ics), clock_ok() && g_set.ics[0];
         case J_PLANES:
-            return snprintf(u, n, s_backup_planes ? "https://api.adsb.lol/v2/point/%.4f/%.4f/25" : "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/25", lat, lon), g_set.place_ok;
+            return snprintf(u, n, s_backup_planes ? "https://api.adsb.lol/v2/point/%.4f/%.4f/%d" : "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d", lat, lon, (int)g_prefs.radius), g_set.place_ok;
     }
     return false;
 }
@@ -130,6 +152,7 @@ static void goals(const match_t *a, const match_t *b) {
     int h = b->home_score - a->home_score, w = b->away_score - a->away_score;
     if (h <= 0 && w <= 0) return;
     bool mine = (h > 0) == !strcmp(b->home_id, g_set.team_id);
+    if (mine ? !g_prefs.pop_goal : !g_prefs.pop_against) return;
     char t[48], s[96];
     snprintf(t, sizeof(t), "GOAL! %s", h > 0 ? b->home_name : b->away_name);
     snprintf(s, sizeof(s), "%s %d - %d %s", b->home_name, b->home_score, b->away_score, b->away_name);
@@ -165,6 +188,11 @@ static bool take(int j, char *text) {  // with s_lock held
             if (z[0] && strcmp(z, g_set.tz)) {
                 snprintf(g_set.tz, sizeof(g_set.tz), "%s", z);
                 settings_save();
+            }
+            if (W.tz_offset != s_east) {
+                bool listed = tz_posix(g_set.tz);
+                s_east = W.tz_offset;
+                if (!listed) J[J_CALENDAR].due = J[J_HOLIDAYS].due = 0;   // their times were for another clock
             }
             return true;
         }
@@ -208,7 +236,7 @@ static bool take(int j, char *text) {  // with s_lock held
         }
         case J_PLANES: {
             if (!feed_planes(text, &W, &s_plat, &s_plon)) return false;
-            W.pl_radius = 25;
+            W.pl_radius = (int)g_prefs.radius;
             snprintf(W.pl_source, sizeof(W.pl_source), "%s", s_backup_planes ? "adsb.lol" : "adsb.fi");
             feed_apply_route(&W, &s_route, s_plat, s_plon);
             return true;
@@ -219,7 +247,7 @@ static bool take(int j, char *text) {  // with s_lock held
 
 static void publish(void) {
     W.tz_offset = clock_ok() ? tz_offset(utc(), zone()) : W.tz_offset;
-    W.cal_configured = g_set.ics[0];
+    W.cal_configured = g_set.ics[0], W.holidays_on = g_prefs.holidays && holidays();
     W.cal_failed = g_set.ics[0] && !J[J_CALENDAR].ok && J[J_CALENDAR].fails > 1;
     bool lost_town = !g_set.place_ok && J[J_PLACE].code == 200, lost_team = !g_set.team_id[0] && J[J_TEAM].code == 200;
     snprintf(W.place_note, sizeof(W.place_note), "%s", lost_town ? "Couldn't find that town. Hold the screen to change it." : "");
@@ -249,8 +277,13 @@ static void job(int j) {
         J[j].due = up() + 5;  // waiting for something else (the town, the clock)
         return;
     }
-    int len = 0, code = fetch_https(u, s_buf, BUF, &len);
+    int era = s_era, len = 0, code = fetch_https(u, s_buf, BUF, &len);
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (era != s_era) {                 // you changed it meanwhile: ask again for the new one
+        J[j].due = 0;
+        xSemaphoreGive(s_lock);
+        return;
+    }
     bool ok = code == 200 && take(j, s_buf);
     J[j].code = code;
     if (ok) {
@@ -362,7 +395,7 @@ static void remind(void) {
     if (!clock_ok()) return;
     for (int i = 0; i < W.n_events; i++) {
         int64_t d = W.events[i].start - utc();
-        if (W.events[i].all_day || d <= 0 || d > 600 || W.events[i].start <= s_told) continue;
+        if (W.events[i].all_day || d <= 0 || d > g_prefs.remind_min * 60 || W.events[i].start <= s_told) continue;
         s_told = W.events[i].start;
         app_event(s_told);
     }
@@ -402,13 +435,51 @@ bool sched_calendar(const char *link) {
     if (strlen(link) >= sizeof(g_set.ics)) return false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     strcpy(g_set.ics, link);
-    bool ok = settings_save();
+    s_era++, settings_touch();
     memset(&J[J_CALENDAR], 0, sizeof(J[0]));
     W.n_events = 0;
     publish();
     xSemaphoreGive(s_lock);
     sched_online();
-    return ok;
+    return true;
+}
+
+bool sched_town(const char *town) {
+    if (!town[0] || strlen(town) >= sizeof(g_set.town)) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strcpy(g_set.town, town);
+    g_set.place_ok = false, s_east = NOWHERE;
+    s_era++, settings_touch();
+    memset(&J[J_PLACE], 0, sizeof(J[0])), memset(&J[J_WEATHER], 0, sizeof(J[0])), memset(&J[J_PLANES], 0, sizeof(J[0])), memset(&J[J_HOLIDAYS], 0, sizeof(J[0]));
+    W.weather_ok = W.pl_ok = W.pl_near.valid = false, W.pl_n = W.pl_count = W.n_holidays = 0;
+    publish();
+    xSemaphoreGive(s_lock);
+    sched_online();
+    return true;
+}
+
+bool sched_team(const char *team) {
+    if (strlen(team) >= sizeof(g_set.team)) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strcpy(g_set.team, team);
+    g_set.team_id[0] = g_set.team_name[0] = g_set.team_league[0] = s_league[0] = 0;
+    s_era++, settings_touch();
+    for (int j = J_TEAM; j <= J_TABLE; j++)
+        if (j != J_WEATHER) memset(&J[j], 0, sizeof(J[0]));
+    W.fb_ok = W.fb_live = W.fb_match.valid = W.fb_next.valid = W.fb_last.valid = false, W.fb_n = W.fb_table_n = 0;
+    publish();
+    xSemaphoreGive(s_lock);
+    sched_online();
+    return true;
+}
+
+void sched_prefs(void) {               // how far to look for planes, holidays or not
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_era++, J[J_PLANES].due = J[J_HOLIDAYS].due = 0;
+    if (!g_prefs.holidays) W.n_holidays = 0;
+    publish();
+    xSemaphoreGive(s_lock);
+    sched_online();
 }
 
 static void *big(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }

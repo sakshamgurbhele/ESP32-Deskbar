@@ -15,6 +15,7 @@
 #include "sched.h"
 #include "screens.h"
 #include "tilt.h"
+#include "web.h"
 #include "webform.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
@@ -202,6 +203,8 @@ static void handle(char *line, size_t n) {
         memset(line, 0, strlen(line));
     } else if (!strcmp(line, "claude")) {
         printf("CLAUDE %d messages\n", claude_net_heard());
+    } else if (!strcmp(line, "web")) {   // the control centre answers every question once
+        web_check();
     } else if (!strcmp(line, "pages")) {
         static char o[400];
         if (app_lock(1000)) scr_history(o, sizeof(o)), app_unlock();

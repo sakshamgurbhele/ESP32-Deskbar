@@ -131,6 +131,9 @@ int main(void) {
     CHECK(find() && !strcmp(s_ip, "192.168.1.10"));
     strcpy(g_set.speaker, "kitchen");
     CHECK(!find());
+    gh[0].value = "A\xD0\xA3\xD0\xBC\xD0\xBD\xD0\xB0\xD1\x8F \xD0\xBA\xD0\xBE\xD0\xBB\xD0\xBE\xD0\xBD\xD0\xBA\xD0\xB0 \xD0\xB2 \xD0\xB3\xD0\xBE\xD1\x81\xD1\x82\xD0\xB8\xD0\xBD\xD0\xBE\xD0\xB9";
+    short_name(gh[0].value, g_set.speaker);      // too long to keep: what's kept still finds it, and ends with a whole letter
+    CHECK(strlen(g_set.speaker) == 38 && (g_set.speaker[37] & 0xC0) == 0x80 && find() && !strcmp(s_ip, "192.168.1.11"));
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

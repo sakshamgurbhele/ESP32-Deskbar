@@ -107,12 +107,14 @@ check(b"site" not in seen[0][1] and b"secret" not in seen[0][1], "scrambled")
 run({"hook_event_name": "PreToolUse", "session_id": "s1", "agent_id": "h1", "cwd": "/x/site", "tool_name": "Bash", "tool_input": {"command": secret}})
 t, sid2, kind, left, project = seen[0][0].split(" ", 4)
 check(kind == "b" and sid2[:6] == sid[:6] and sid2[6:] != "00" and secret not in seen[0][0], "a helper, and no command")
-told = [{"kind": "five_hour", "percentUsed": 56, "resetsAt": "2026-12-23T04:10:00.000Z"}, {"kind": "seven_day", "percentUsed": 8.4, "resetsAt": "2026-12-24T03:00:00+00:00"}]
+r5, r7 = (int(time.time()) // 60 + 120) * 60, (int(time.time()) // 60 + 1500) * 60   # in 2 hours, and tomorrow
+told = [{"kind": "five_hour", "percentUsed": 56, "resetsAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(r5))}, {"kind": "seven_day", "percentUsed": 8.4, "resetsAt": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(r7))}]
+both = "44@%d,92@%d" % (r5, r7)
 del seen[:]
 p = subprocess.run(["/usr/bin/python3", "-I", SRC, "limits", json.dumps(told)], capture_output=True, text=True, env=dict(os.environ))
-check(p.returncode == 0 and not p.stdout + p.stderr and seen[0][0].split(" ")[2:] == ["L", "44@1797999000,92@1798081200", ""], "limits: " + repr(seen))
+check(p.returncode == 0 and not p.stdout + p.stderr and seen[0][0].split(" ")[2:] == ["L", both, ""], "limits: " + repr(seen))
 run({"hook_event_name": "Stop", "session_id": "s1", "cwd": "/x/site"})
-check(" D 44@1797999000,92@1798081200 site" in seen[0][0], "every message carries them: " + seen[0][0])
+check(" D " + both + " site" in seen[0][0], "every message carries them: " + seen[0][0])
 for used, want in ((100, "0@0,-"), (99.9, "1@0,-"), (0, "100@0,-"), (120, "0@0,-")):
     L.limits(json.dumps([{"kind": "five_hour", "percentUsed": used}]))
     check(L.read(L.LEFT) == want, "%s used: %s" % (used, L.read(L.LEFT)))

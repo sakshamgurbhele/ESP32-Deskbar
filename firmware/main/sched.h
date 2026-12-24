@@ -6,7 +6,10 @@
 void sched_start(void);
 void sched_online(void);              // just joined the Wi-Fi: get going now
 void sched_feed(const char *kind, char *text);  // USB checks: treat text as if it had been downloaded
-bool sched_calendar(const char *link);  // save a new calendar address and read it now (USB)
+bool sched_calendar(const char *link);  // a new calendar address ("" for none): remembers it and reads it now
+bool sched_town(const char *town);      // the same for the town...
+bool sched_team(const char *team);      // ...and the team, "" for none
+void sched_prefs(void);                 // after g_prefs changed
 uint32_t sched_art(const char *url);  // fetch this album cover next; returns its id (0 for "")
 int sched_report(char *out, int n);   // "weather ok 32s ago, ..." for the USB console
 

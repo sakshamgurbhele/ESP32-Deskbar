@@ -19,13 +19,16 @@
 #include "claude.h"
 #include "claude_net.h"
 #include "console.h"
+#include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "focus.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -36,18 +39,18 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "orient.h"
+#include "prefs.h"
 #include "qrcodegen.h"
 #include "sched.h"
 #include "screens.h"
 #include "settings.h"
 #include "tilt.h"
+#include "web.h"
+#include "webapi.h"
 
 static const char *TAG = "deskbar";
 
-#define BRIGHT_DAY 230
-#define BRIGHT_NIGHT 50     // 23:00 to 07:00
-#define BRIGHT_WOKEN 120    // just touched at night
-#define BRIGHT_SLEEP 20     // the night screen
+#define LEVEL(percent) (((percent) * 255 + 50) / 100)   // of the light behind the screen
 #define FACE_DOWN_G -0.80f  // z below this...
 #define FACE_DOWN_MS 1500   // ...for this long = face down
 #define FACE_UP_G -0.40f    // z above this...
@@ -126,7 +129,7 @@ void app_event(int64_t start) {
 void app_claude(const claude_msg_t *m) {
     xSemaphoreTake(s_ui, portMAX_DELAY);
     bool asks = claude_event(m, now_ms(), today());
-    if (asks && scr_now() != S_CLAUDE && !scr_asleep()) scr_banner("claude", "Claude needs you", m->project), s_wake = true;
+    if (asks && g_prefs.pop_claude && scr_now() != S_CLAUDE && !scr_asleep()) scr_banner("claude", "Claude needs you", m->project), s_wake = true;
     xSemaphoreGive(s_ui);
 }
 int app_screen(void) { return s_screen_off || s_face_down || scr_asleep() ? -1 : s_screen; }
@@ -160,6 +163,21 @@ static void send_task(void *arg) {
 }
 const uint32_t *app_picture(void) { return s_shown; }
 
+void app_awake(void) { s_wake = true; }
+void app_status(bar_status_t *b) {       // for the control centre
+    *b = (bar_status_t){.up = (int)(now_ms() / 1000), .battery = board_battery_last(), .utc = time(NULL), .off = s_screen_off, .face_down = s_face_down};
+    esp_netif_ip_info_t ip;
+    wifi_ap_record_t ap;
+    esp_netif_t *n = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (n && esp_netif_get_ip_info(n, &ip) == ESP_OK) snprintf(b->ip, sizeof(b->ip), IPSTR, IP2STR(&ip.ip));
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) b->rssi = ap.rssi;
+    snprintf(b->ssid, sizeof(b->ssid), "%s", g_set.ssid);
+    snprintf(b->version, sizeof(b->version), "%s", esp_app_get_description()->version);
+    b->heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), b->heap_low = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    b->heap_big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), b->psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    b->light = (board_backlight_level() * 100 + 127) / 255, b->fps = s_ms_frame > 0 ? 1000 / s_ms_frame : 0, b->draw_ms = s_ms_draw;
+}
+
 // -- drawing -------------------------------------------------------------------------
 static void ui_task(void *arg) {
     int64_t last = now_ms();
@@ -190,7 +208,7 @@ static void ui_task(void *arg) {
         xSemaphoreTake(s_ui, portMAX_DELAY);
         day = (int)((e.utc + s_model.tz_offset) / 86400);
         int done = focus_tick(t, day);
-        if (done) {
+        if (done && g_prefs.pop_timer) {
             scr_banner("focus", done == 1 ? "Nice work!" : "Break's over", done == 1 ? "Take a few minutes off" : "Ready when you are");
             s_wake = true;
         }
@@ -216,7 +234,7 @@ static void ui_task(void *arg) {
         }
         xSemaphoreGive(s_ui);
         last = t;
-        mic_want(s_screen == S_MUSIC && !dark && !scr_asleep() && e.wifi != W_SETUP);
+        mic_want(g_prefs.mic && s_screen == S_MUSIC && !dark && !scr_asleep() && e.wifi != W_SETUP);
         s_beat = now_ms();
         int spent = (int)(now_ms() - t);
         vTaskDelay(pdMS_TO_TICKS(dark ? 60 : busy || spent >= 38 ? 2 : 40 - spent));  // 25 pictures a second, as many as it can while sliding
@@ -298,7 +316,7 @@ static void check_buttons(int64_t t) {
             board_power_off();
             vTaskDelay(pdMS_TO_TICKS(1500));
             message("On USB power", "Unplug the cable to switch the bar off");  // still here
-            board_backlight(BRIGHT_DAY);
+            board_backlight(LEVEL(g_prefs.bright_day));
             vTaskDelay(pdMS_TO_TICKS(2500));
             message(NULL, NULL);
         }
@@ -310,10 +328,11 @@ static void check_buttons(int64_t t) {
 
 static void backlight(int64_t t) {
     int64_t now = time(NULL);
-    int h = now > 1700000000 ? (int)((now + s_model.tz_offset) % 86400 / 3600) : 12;
-    bool night = (h >= 23 || h < 7) && t - s_touched > 20000;  // touch it at night and it lights up for a while
-    bool late = h >= 23 || h < 7;
-    int want = s_screen_off || s_face_down ? 0 : scr_asleep() ? BRIGHT_SLEEP : night ? BRIGHT_NIGHT : late ? BRIGHT_WOKEN : BRIGHT_DAY;
+    int m = (int)((now + s_model.tz_offset) % 86400 / 60);
+    bool late = now > 1700000000 && prefs_night(m / 60, m % 60), night = late && t - s_touched > 20000;  // touch it at night and it lights up for a while
+    int day = g_prefs.bright_day, dim = g_prefs.bright_night;
+    int want = s_screen_off || s_face_down || (scr_asleep() && g_prefs.sleep == 2) ? 0 : LEVEL(scr_asleep() ? g_prefs.bright_sleep : night ? dim : late ? (day + dim) / 2 : day);
+    if (scr_pairing() && !s_screen_off && !s_face_down) want = LEVEL(day);
     int is = board_backlight_level(), step = 1 + abs(want - is) / 10;
     if (is != want) board_backlight(!want || !is ? want : is < want ? is + step : is - step);  // glides, except off and on
     mic_allow(want > 0);
@@ -375,10 +394,10 @@ void app_main(void) {
     xTaskCreatePinnedToCore(send_task, "send", 4096, NULL, 2, NULL, 0);  // below everything else on that core
     xTaskCreatePinnedToCore(ui_task, "ui", 14 * 1024, NULL, 4, NULL, 1);
     vTaskDelay(pdMS_TO_TICKS(400));  // let the first picture reach the panel before lighting it
-    board_backlight(BRIGHT_DAY);
+    board_backlight(LEVEL(g_prefs.bright_day));
     console_start();
     mic_start();
-    if (net_status() != NET_SETUP) cast_start(), claude_net_start();
+    if (net_status() != NET_SETUP) cast_start(), claude_net_start(), web_start();
 
     vTaskPrioritySet(NULL, 4);  // buttons first
     int64_t last_motion = 0, last_battery = -20000;
@@ -395,12 +414,15 @@ void app_main(void) {
         todo_t todo = s_todo;
         s_todo = DO_NOTHING;
         if (todo == DO_TURN) app_turn_side_around();
+        else if (todo == DO_PAIR) web_pair();
         else if (todo == DO_BACK) esp_restart();
+        else if (todo == DO_RESTART) settings_save(), esp_restart();
         else if (todo == DO_SETUP) {
             message("Opening setup", "One moment");
             vTaskDelay(pdMS_TO_TICKS(900));
             net_open_setup();
         }
+        settings_tick(), web_tick();
         if (s_wake) s_wake = false, s_screen_off = false;
         backlight(t);
         if (net_status() == NET_SETUP && g_set.joined && t > 15 * 60000 && !net_setup_busy()) esp_restart();  // setup left open

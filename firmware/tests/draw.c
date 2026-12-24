@@ -14,6 +14,7 @@
 #include "gfx.h"
 #include "screens.h"
 #include "picture.h"
+#include "prefs.h"
 static char *slurp(const char *p) { FILE *f = fopen(p, "rb"); if (!f) { perror(p); exit(1); } fseek(f, 0, 2); long n = ftell(f); rewind(f); char *b = malloc(n + 1); b[fread(b, 1, n, f)] = 0; fclose(f); return b; }
 static const char *dir;
 static void save(const char *n) { char p[300]; snprintf(p, 300, "%s/%s.ppm", dir, n); FILE *f = fopen(p, "wb"); fprintf(f, "P6 %d %d 255\n", GW, GH); for (int i = 0; i < GW * GH; i++) { fputc(g_px[i] >> 16 & 255, f); fputc(g_px[i] >> 8 & 255, f); fputc(g_px[i] & 255, f); } fclose(f); }
@@ -42,6 +43,7 @@ static void run(float secs) { for (float t = 0; t < secs; t += .05f) { E.ms += 5
 int main(int c, char **v) {
     if (c < 3) return 2;
     dir = v[1];
+    prefs_reset();
     g_init((uint8_t *)slurp("main/fonts/Montserrat-Medium.ttf"), (uint8_t *)slurp("main/fonts/Montserrat-Bold.ttf"));
     static model_t m;
     char tz[40], lg[24], p[300];
@@ -134,5 +136,6 @@ int main(int c, char **v) {
     int64_t day = E.utc; E.utc += 86400 - (E.utc % 86400) + 3600; E.ms += 100000; run(12); save("Ta_night"); E.knock = true; run(.04f); E.knock = false; run(1.2f); save("Tb_knock"); run(4.5f); save("Tc_again");
     E.utc = day, rules_reset(), scr_pick(S_CLAUDE); run(2);
     told(1, 'P', "deskbar", T0 += 5000, E.ms, 1); run(4); E.slope = .15f; run(1); save("Rh_lean"); E.slope = .45f; run(1); save("Ri_hold"); E.slope = -.45f; run(1); save("Rj_hold");
+    scr_pair("http://192.168.1.23/#482193", "482193"); run(1.5f); save("Epair"); scr_pair(NULL, NULL); run(1);
     return 0;
 }

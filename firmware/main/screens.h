@@ -13,7 +13,7 @@ typedef enum { M_TOGGLE, M_NEXT, M_PREV, M_VOLUME, M_MUTE, M_SEEK } music_cmd_t;
 #define CREST 72       // club crest beside the score
 #define CREST_S 18     // and in the table
 #define CRESTS 12      // how many are kept
-typedef enum { DO_NOTHING, DO_SETUP, DO_TURN, DO_BACK } todo_t;  // from the menu: setup page, picture the other way up, leave setup
+typedef enum { DO_NOTHING, DO_SETUP, DO_TURN, DO_BACK, DO_PAIR, DO_RESTART } todo_t;  // from the menu: setup page, picture the other way up, leave setup, the code for the control centre
 typedef enum { W_OK, W_SETUP, W_JOINING, W_LOST } wifi_view_t;
 
 typedef struct {
@@ -40,12 +40,24 @@ void scr_touch(bool down, float x, float y);   // every frame
 void scr_go(screen_t s);                       // at once
 void scr_pick(screen_t s);                     // at once, as if you had swiped there
 void scr_step(int dir);                        // next / previous screen, as if you had swiped
+void scr_show(screen_t s);                     // slides in, as if you had picked it: from the control centre
+void scr_prefs(void);                          // after g_prefs changed (prefs.h)
 void scr_event(int64_t start);                 // the event starting then is about to begin
 void scr_history(char *out, size_t n);          // the last page changes and why
 bool scr_asleep(void);                         // the night screen is showing
 screen_t scr_now(void);
 void scr_banner(const char *kind, const char *title, const char *body);
 void scr_message(const char *title, const char *body);   // covers everything; NULL takes it away
+void scr_look(model_t *m, claude_view_t *c);              // copies of what it shows, for the control centre
+uint32_t scr_cover(uint32_t *px, uint32_t *tint);         // the album cover: its number, 0 = none
+bool scr_crest_look(int slot, char id[12], uint32_t *px); // CREST x CREST pixels, then CREST_S x CREST_S
+void scr_changed(void);                                  // counts one up: a setting that isn't on any screen
+uint32_t scr_rev(void);                                   // another number when what it knows changed
+uint32_t scr_crests(void);                                // another number when a crest came in
+bool scr_pet(const char *what);                           // "call", "play", ...: false = it doesn't know that
+void scr_sleep(bool on);                                  // now
+void scr_pair(const char *url, const char *code);        // the way into the control centre; NULL takes it away
+bool scr_pairing(void);                        // it's still showing
 bool scr_busy(void);                           // something is sliding: draw at full speed
 
 // provided by the app (and by tests/draw.c)

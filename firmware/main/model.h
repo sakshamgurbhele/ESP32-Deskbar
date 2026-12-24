@@ -89,6 +89,7 @@ typedef struct {
         int64_t start;
     } holidays[3];
     int n_holidays;
+    bool holidays_on;               // wanted, and there's a list for this country
 } model_t;
 
 int64_t model_iso_to_epoch(const char *iso);  // "2027-01-02T20:00:00Z" -> epoch

@@ -18,4 +18,6 @@ typedef struct {
 
 extern settings_t g_set;
 void settings_load(void);
-bool settings_save(void);
+bool settings_save(void);       // writes flash: only from a task whose stack is in internal memory
+void settings_touch(void);      // from anywhere: the main loop saves it in a moment, and g_prefs with it
+void settings_tick(void);       // the main loop

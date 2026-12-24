@@ -17,6 +17,7 @@
     bar.py claude              how many messages came from the laptop (claude_light.py)
     bar.py tilt [SLOPE SECS]   how it's being held; with numbers: pretend (0.15 = right end a bit down, -0.5 = left end far down)
     bar.py shake | knock       pretend it was shaken, or somebody knocked on the desk
+    bar.py web                 the control centre answers every question once: how long, how much
     bar.py log [seconds]       print the bar's log without resetting it
     bar.py ota [file.bin]      install a build over the cable into the spare slot
                                (default build/deskbar.bin; the bar restarts into it)
@@ -206,6 +207,12 @@ if __name__ == "__main__":
         ask(f"feed {args[1]} {text}", "FEED", 60)
     elif args[0] in ("net", "speed", "heap", "accel", "stacks", "starts", "claude", "pages", "shake", "knock"):
         ask(args[0], args[0].upper())
+    elif args[0] == "web":
+        s = open_bar()
+        command(s, "web")
+        buf = read_until(s, b"WEB done", 15).decode("utf-8", "replace")
+        s.close()
+        print("\n".join(l for l in buf.splitlines() if l.startswith("WEB")) or "no answer from the bar")
     elif args[0] == "tilt":
         ask(" ".join(args[:3]), "TILT")
     elif args[0] == "fetch":

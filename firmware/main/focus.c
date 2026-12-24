@@ -1,4 +1,5 @@
 #include "focus.h"
+#include "prefs.h"
 
 static focus_phase_t s_phase;
 static bool s_paused, s_by_flip;
@@ -10,6 +11,9 @@ static void run(focus_phase_t p, int64_t ms, int64_t now) {
 }
 void focus_minutes(int m) {
     if (s_phase == FOCUS_IDLE && m > 0 && m <= 180) s_minutes = m;
+}
+void focus_prefs(void) {
+    if (s_minutes != g_prefs.focus_a && s_minutes != g_prefs.focus_b && s_minutes != g_prefs.focus_c) focus_minutes(g_prefs.focus_b);
 }
 void focus_toggle(int64_t now) {
     s_by_flip = false;
@@ -31,11 +35,14 @@ int focus_tick(int64_t now, int day) {
     if (s_phase == FOCUS_IDLE || s_paused || now < s_ends) return 0;
     if (s_phase == FOCUS_WORK) {
         s_done++;
-        run(FOCUS_BREAK, (s_minutes >= 45 ? 10 : 5) * 60000LL, now);
+        run(FOCUS_BREAK, (g_prefs.break_min ? g_prefs.break_min : s_minutes >= 45 ? 10 : 5) * 60000LL, now);
         return 1;
     }
     focus_stop();
     return 2;
+}
+void focus_put(focus_phase_t phase, bool paused, int64_t left, int length, int minutes, int done, int64_t now) {
+    s_phase = phase, s_paused = paused, s_minutes = minutes, s_done = done, s_len_ms = length * 1000LL, s_left_ms = left, s_ends = now + left;
 }
 focus_t focus_get(int64_t now) {
     focus_t f = {.phase = s_phase, .paused = s_paused, .minutes = s_minutes, .done_today = s_done};

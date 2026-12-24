@@ -16,9 +16,10 @@ build() {
   "./build-host/$out" build-host/pics
 }
 build host_test tests/host_test.c main/text.c main/webform.c main/spectrum.c main/orient.c main/feeds.c main/ical.c main/tz.c \
-                main/focus.c main/screens.c main/rules.c main/claude.c main/critter.c main/tilt.c main/cat.c main/gfx.c
-build sched_test tests/sched_test.c main/feeds.c main/ical.c main/tz.c main/text.c main/picture.c build-host/tjpgd.o -lz
+                main/focus.c main/prefs.c main/screens.c main/rules.c main/claude.c main/critter.c main/tilt.c main/cat.c main/gfx.c
+build sched_test tests/sched_test.c main/prefs.c main/feeds.c main/ical.c main/tz.c main/text.c main/picture.c build-host/tjpgd.o -lz
 build picture_test tests/picture_test.c main/picture.c build-host/tjpgd.o -lz
 build cast_test tests/cast_test.c main/text.c
+build web_test tests/web_test.c main/webapi.c main/webform.c main/focus.c main/prefs.c main/screens.c main/rules.c main/claude.c main/critter.c main/tilt.c main/cat.c main/gfx.c main/tz.c main/text.c
 echo '== claude_light_test'
 /usr/bin/python3 -I tests/claude_light_test.py

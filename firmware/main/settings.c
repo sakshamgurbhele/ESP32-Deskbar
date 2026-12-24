@@ -1,7 +1,11 @@
 #include "settings.h"
 
+#include <stdlib.h>
 #include <string.h>
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "nvs.h"
+#include "prefs.h"
 
 settings_t g_set = {.town = "Dublin", .team = "Barcelona", .flip = true, .side = 1};
 
@@ -17,7 +21,11 @@ static const struct { const char *key; char *at; size_t n; } STR[] = {
 
 void settings_load(void) {
     nvs_handle_t h;
+    prefs_reset();
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
+    static char t[PREFS_MAX];
+    size_t len = sizeof(t);
+    if (nvs_get_str(h, "prefs", t, &len) == ESP_OK) prefs_read(t);
     for (size_t i = 0; i < N_STR; i++) {
         size_t n = STR[i].n;
         nvs_get_str(h, STR[i].key, STR[i].at, &n);
@@ -41,7 +49,24 @@ bool settings_save(void) {
     ok &= nvs_set_u8(h, "flip", g_set.flip) == ESP_OK && nvs_set_u8(h, "place", g_set.place_ok) == ESP_OK;
     ok &= nvs_set_u8(h, "joined", g_set.joined) == ESP_OK;
     ok &= nvs_set_i32(h, "lat", g_set.lat_e4) == ESP_OK && nvs_set_i32(h, "lon", g_set.lon_e4) == ESP_OK && nvs_set_i32(h, "side", g_set.side) == ESP_OK;
+    static char t[PREFS_MAX];
+    prefs_text(t, sizeof(t));
+    ok &= nvs_set_str(h, "prefs", t) == ESP_OK;
     ok = ok && nvs_commit(h) == ESP_OK;
     nvs_close(h);
     return ok;
+}
+
+// Someone moving a slider changes things many times a second: save once it's quiet.
+static volatile int64_t s_since, s_last;
+void settings_touch(void) {
+    int64_t t = esp_timer_get_time();
+    s_last = t;
+    if (!s_since) s_since = t;
+}
+void settings_tick(void) {
+    int64_t t = esp_timer_get_time();
+    if (!s_since || (t - s_last < 1500000 && t - s_since < 10000000)) return;
+    s_since = 0;
+    settings_save();
 }
